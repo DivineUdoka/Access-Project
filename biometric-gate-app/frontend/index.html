@@ -1,0 +1,116 @@
+
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EKSU Gate — Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="api.js"></script>
+</head>
+<body>
+  <header>
+    <h1>EKSU Biometric Gate — Local Demo</h1>
+  </header>
+  <div class="container">
+    <div class="card">
+      <h2>Configuration</h2>
+      <label>API Base URL</label>
+      <input id="api_base" placeholder="http://127.0.0.1:8000" />
+      <label>API Key (username:password)</label>
+      <input id="api_key" placeholder="admin:admin123" />
+      <button onclick="saveCfg()">Save</button>
+      <small id="cfg_status"></small>
+    </div>
+
+    <div class="card">
+      <h2>Quick Actions</h2>
+      <button onclick="enroll()">Enroll Person (simulate capture)</button>
+      <button onclick="doVerify()">Verify (simulate capture)</button>
+      <div id="action_output" class="code"></div>
+    </div>
+
+    <div class="card">
+      <h2>People</h2>
+      <div id="people"></div>
+    </div>
+
+    <div class="card">
+      <h2>Recent Logs</h2>
+      <div id="logs"></div>
+    </div>
+
+    <div class="footer">Starter demo. Replace device bridge with your real SDK.</div>
+  </div>
+
+<script>
+function saveCfg(){
+  const base = document.getElementById('api_base').value || 'http://127.0.0.1:8000';
+  const key = document.getElementById('api_key').value || '';
+  BioAPI.setConfig(base, key);
+  document.getElementById('cfg_status').innerText = 'Saved.';
+}
+
+async function enroll(){
+  try {
+    const full_name = prompt('Full name?');
+    if (!full_name) return;
+    const matric_no = prompt('Matric/Staff ID (optional)') || null;
+    const category = prompt('Category (student/staff/visitor)', 'student') || 'student';
+    const res = await BioAPI.enrollPerson({ full_name, matric_no, category });
+    document.getElementById('action_output').innerText = JSON.stringify(res, null, 2);
+    refresh();
+  } catch (e) {
+    document.getElementById('action_output').innerText = e.toString();
+  }
+}
+
+async function doVerify(){
+  try {
+    const res = await BioAPI.verify();
+    document.getElementById('action_output').innerText = JSON.stringify(res, null, 2);
+    refresh();
+  } catch (e) {
+    document.getElementById('action_output').innerText = e.toString();
+  }
+}
+
+async function refresh(){
+  try {
+    const people = await BioAPI.listPeople();
+    const logs = await BioAPI.listLogs();
+    document.getElementById('people').innerHTML = renderPeople(people);
+    document.getElementById('logs').innerHTML = renderLogs(logs);
+  } catch(e) {
+    document.getElementById('people').innerText = e.toString();
+    document.getElementById('logs').innerText = e.toString();
+  }
+}
+
+function renderPeople(people){
+  if (!people.length) return '<small>No people enrolled</small>';
+  let html = '<table><thead><tr><th>ID</th><th>Name</th><th>Matric/Staff</th><th>Category</th><th>Enrolled</th></tr></thead><tbody>';
+  people.forEach(p=>{
+    html += `<tr><td>${p.id}</td><td>${p.full_name}</td><td>${p.matric_no||''}</td><td>${p.category}</td><td>${new Date(p.created_at).toLocaleString()}</td></tr>`;
+  });
+  html += '</tbody></table>';
+  return html;
+}
+
+function renderLogs(logs){
+  if (!logs.length) return '<small>No logs yet</small>';
+  let html = '<table><thead><tr><th>Time</th><th>Gate</th><th>Decision</th><th>Score</th><th>Operator</th><th>Person</th></tr></thead><tbody>';
+  logs.forEach(l=>{
+    const who = l.person ? `${l.person.full_name} (#${l.person.id})` : 'Unknown';
+    html += `<tr><td>${new Date(l.timestamp).toLocaleString()}</td><td>${l.gate}</td><td>${l.decision}</td><td>${l.similarity_score.toFixed(3)}</td><td>${l.operator}</td><td>${who}</td></tr>`;
+  });
+  html += '</tbody></table>';
+  return html;
+}
+
+document.getElementById('api_base').value = localStorage.getItem('api_base') || 'http://127.0.0.1:8000';
+document.getElementById('api_key').value = localStorage.getItem('api_key') || '';
+refresh();
+</script>
+</body>
+</html>
